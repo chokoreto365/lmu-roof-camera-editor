@@ -86,6 +86,7 @@ It has been verified working in online sessions. Different events or servers may
 - No process memory access, no injection, no anti-cheat bypass.
 - The vehicle list is merged from `vehicle_settings.json`, the existing `.CAM` filenames in `UserData\Cameras` and the game's trace logs; a car you have never driven may not appear until the game records it.
 - Scanning only requires `UserData\player\Settings.JSON`. A missing `vehicle_settings.json` is fine — the tool falls back to the `Cameras` folder and the logs.
+- Missing cars can be added by typing a vehicle id in the bottom-left box, or with **补全常见车型（35 辆）** which fills in the 35 common cars at once (same output as auto-detection).
 - How much bodywork is drawn depends on the slot and the car model — the tool can change the slot and the position, not the model.
 
 ## Build from source
