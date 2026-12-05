@@ -209,13 +209,10 @@ namespace LmuCamStudio
             return ids.OrderBy(id => Friendly(id), StringComparer.CurrentCultureIgnoreCase).ToList();
         }
 
-        public static List<string> EffectiveVehicleIds(string root, IEnumerable<string> extra)
+        public static List<string> EffectiveVehicleIds(string root)
         {
             root = NormalizeRoot(root);
             List<string> ids = VehicleIds(root);
-            if (extra != null)
-                foreach (string id in extra)
-                    if (ValidId(id) && !ids.Contains(id, StringComparer.OrdinalIgnoreCase)) ids.Add(id);
             if (!File.Exists(Path.Combine(root, @"UserData\player\vehicle_settings.json")))
                 foreach (string id in CommonVehicles)
                     if (!ids.Contains(id, StringComparer.OrdinalIgnoreCase)) ids.Add(id);
@@ -513,8 +510,6 @@ namespace LmuCamStudio
         private readonly TextBox logBox = new TextBox();
         private readonly System.Windows.Forms.Timer gameTimer = new System.Windows.Forms.Timer();
         private readonly List<Vehicle> vehicles = new List<Vehicle>();
-        private readonly List<string> manualIds = new List<string>();
-        private readonly TextBox manualBox = new TextBox();
         private readonly Backups backups;
         private bool loading;
 
@@ -550,7 +545,7 @@ namespace LmuCamStudio
             scan.Click += delegate { Scan(); };
             Controls.AddRange(new Control[] { pathLabel, rootText, browse, scan });
 
-            list.SetBounds(16, 55, 305, 563);
+            list.SetBounds(16, 55, 305, 695);
             list.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left;
             list.View = View.Details;
             list.FullRowSelect = true;
@@ -560,22 +555,6 @@ namespace LmuCamStudio
             list.Columns.Add("状态", 80);
             list.SelectedIndexChanged += delegate { ShowSelected(); };
             Controls.Add(list);
-
-            Label manualLabel = new Label { Text = "车型 id" };
-            manualLabel.SetBounds(16, 626, 52, 24);
-            manualLabel.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
-            manualBox.SetBounds(70, 623, 112, 28);
-            manualBox.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
-            manualBox.KeyDown += delegate(object sender, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; AddManualVehicle(); } };
-            Button manualAdd = new Button { Text = "添加" };
-            manualAdd.SetBounds(188, 621, 76, 32);
-            manualAdd.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
-            manualAdd.Click += delegate { AddManualVehicle(); };
-            Button fillCommon = new Button { Text = "补全常见车型（35 辆）" };
-            fillCommon.SetBounds(16, 660, 297, 34);
-            fillCommon.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
-            fillCommon.Click += delegate { FillCommonVehicles(); };
-            Controls.AddRange(new Control[] { manualLabel, manualBox, manualAdd, fillCommon });
 
             selectedLabel.Text = "尚未选择车辆";
             selectedLabel.SetBounds(338, 54, 745, 45);
@@ -689,7 +668,7 @@ namespace LmuCamStudio
                 vehicles.Clear();
                 list.Items.Clear();
                 bool hasVehicleSettings = File.Exists(Path.Combine(root, @"UserData\player\vehicle_settings.json"));
-                foreach (string id in Discovery.EffectiveVehicleIds(root, manualIds)) AddVehicleRow(root, id);
+                foreach (string id in Discovery.EffectiveVehicleIds(root)) AddVehicleRow(root, id);
                 if (!hasVehicleSettings) Log("未找到 vehicle_settings.json（新装游戏可能不再生成），已自动补全常见车型，列表共 " + vehicles.Count + " 辆。 ");
                 if (list.Items.Count > 0) list.Items[0].Selected = true;
                 if (vehicles.Count == 0) Log("目录有效，但没有识别到车型；可在左下角手动填车型 id 添加。 ");
@@ -710,35 +689,6 @@ namespace LmuCamStudio
             row.Tag = vehicle;
             list.Items.Add(row);
             return true;
-        }
-
-        private void AddManualVehicle()
-        {
-            string id = manualBox.Text.Trim();
-            if (!Discovery.ValidId(id))
-            {
-                MessageBox.Show(this, "车型 id 不能为空，也不能包含 \\ / : * ? \" < > | 等字符。例如：F296GT3、720SEVO_GT3。", "车型 id 无效");
-                return;
-            }
-            string root = Discovery.NormalizeRoot(rootText.Text);
-            if (!Discovery.ValidRoot(root)) { MessageBox.Show(this, "请先选好 LMU 目录。", "还没有有效目录"); return; }
-            if (!manualIds.Any(m => String.Equals(m, id, StringComparison.OrdinalIgnoreCase))) manualIds.Add(id);
-            if (AddVehicleRow(root, id)) Log("已手动添加车型：" + id + "（CAM 会写到 UserData\\Cameras\\" + id + ".CAM）");
-            else Log("车型已在列表里：" + id);
-            manualBox.Clear();
-        }
-
-        private void FillCommonVehicles()
-        {
-            string root = Discovery.NormalizeRoot(rootText.Text);
-            if (!Discovery.ValidRoot(root)) { MessageBox.Show(this, "请先选好 LMU 目录。", "还没有有效目录"); return; }
-            int added = 0;
-            foreach (string id in Discovery.CommonVehicles)
-            {
-                if (!manualIds.Any(m => String.Equals(m, id, StringComparison.OrdinalIgnoreCase))) manualIds.Add(id);
-                if (AddVehicleRow(root, id)) added++;
-            }
-            Log("已补全常见车型：新增 " + added + " 辆，列表共 " + vehicles.Count + " 辆。 ");
         }
 
         private Vehicle Selected()
@@ -943,9 +893,9 @@ namespace LmuCamStudio
                 Assert(Discovery.ValidRoot(game), "root valid without vehicle_settings.json");
                 List<string> fallback = Discovery.VehicleIds(game);
                 Assert(fallback.Count == 1 && fallback[0] == "FORD_MUSTANG_GT3", "vehicle discovery from Cameras dir");
-                Assert(Discovery.EffectiveVehicleIds(game, null).Count == Discovery.CommonVehicles.Length, "auto fill common cars when vehicle_settings missing");
+                Assert(Discovery.EffectiveVehicleIds(game).Count == Discovery.CommonVehicles.Length, "auto fill common cars when vehicle_settings missing");
                 File.WriteAllText(vehicleSettings, "[{\"name\":\"FMGT3\"},{\"name\":\"720SEVO_GT3\"},{\"name\":\"F296GT3\"}]");
-                Assert(Discovery.EffectiveVehicleIds(game, null).Count == 3, "no auto fill when vehicle_settings present");
+                Assert(Discovery.EffectiveVehicleIds(game).Count == 3, "no auto fill when vehicle_settings present");
                 Backups backups = new Backups(Path.Combine(root, "backups"));
                 Vehicle mustang = new Vehicle { Id = "FORD_MUSTANG_GT3", Profile = CamProfile.Default("FORD_MUSTANG_GT3") };
                 Storage.SaveVehicle(game, mustang, false, backups);
@@ -996,7 +946,7 @@ namespace LmuCamStudio
             if (args.Length > 0 && args[0] == "--self-test") return SelfTest.Run(args.Length > 1 ? args[1] : null);
             if (args.Length > 2 && args[0] == "--scan")
             {
-                try { File.WriteAllLines(args[2], Discovery.EffectiveVehicleIds(args[1], null), new UTF8Encoding(false)); return 0; }
+                try { File.WriteAllLines(args[2], Discovery.EffectiveVehicleIds(args[1]), new UTF8Encoding(false)); return 0; }
                 catch { return 1; }
             }
             Application.EnableVisualStyles();
