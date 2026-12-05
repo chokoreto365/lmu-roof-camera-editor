@@ -90,7 +90,8 @@ See [README.en.md](README.en.md) for the full English introduction.
 - **不能游戏内实时变**。`.CAM` 不会被可靠热重载，必须重进赛道会话。
 - 游戏内“座椅前后／上下”按键只对车内 COCKPIT 有效，对 TVCOCKPIT／NOSE／ONBOARD 无效。
 - 不做进程内存读写、不做注入、不绕过反作弊。
-- 车辆清单来自 `vehicle_settings.json` 与 Trace 日志；从未开过的车需要先在游戏里跑一次。
+- 车辆清单来自 `vehicle_settings.json`、`UserData\Cameras` 下已有的 CAM 文件名与 Trace 日志；从未开过的车需要先在游戏里跑一次。
+- 扫描只要求 `UserData\player\Settings.JSON` 存在；`vehicle_settings.json` 缺失不影响使用，工具会自动改用 Cameras 目录和日志识别车型。
 - 视角槽位的车身显示程度由车模和游戏决定，工具只能换槽位和位置，不能改模型本身。
 
 ## 从源码构建
