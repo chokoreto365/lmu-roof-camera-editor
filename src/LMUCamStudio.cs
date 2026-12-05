@@ -123,11 +123,23 @@ namespace LmuCamStudio
         private static readonly Regex NameRegex = new Regex("\\\"name\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"", RegexOptions.Compiled);
         private static readonly Regex TraceRegex = new Regex(@"Loading Attached Camera File:\s*.*?\\Installed\\Vehicles\\.*?\\([^\\\r\n]+\.CAM)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
+        public static string NormalizeRoot(string root)
+        {
+            if (root == null) return "";
+            string value = root.Trim().TrimEnd('\\').Trim();
+            if (value.Length > 1 && value[0] == '"' && value[value.Length - 1] == '"') value = value.Substring(1, value.Length - 2).Trim().TrimEnd('\\').Trim();
+            value = value.TrimEnd('\\');
+            if (value.EndsWith(":")) value += "\\";
+            return value;
+        }
+
         public static bool ValidRoot(string root)
         {
-            return !String.IsNullOrWhiteSpace(root)
-                && File.Exists(Path.Combine(root, @"UserData\player\Settings.JSON"))
-                && File.Exists(Path.Combine(root, @"UserData\player\vehicle_settings.json"));
+            string value = NormalizeRoot(root);
+            if (value.Length == 0) return false;
+            try { return File.Exists(Path.Combine(value, @"UserData\player\Settings.JSON")); }
+            catch (ArgumentException) { return false; }
+            catch (NotSupportedException) { return false; }
         }
 
         public static bool ValidId(string id)
@@ -137,13 +149,36 @@ namespace LmuCamStudio
 
         public static List<string> VehicleIds(string root)
         {
+            root = NormalizeRoot(root);
             HashSet<string> ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             string settings = Path.Combine(root, @"UserData\player\vehicle_settings.json");
-            foreach (Match match in NameRegex.Matches(File.ReadAllText(settings)))
+            if (File.Exists(settings))
             {
-                string id = match.Groups[1].Value;
-                if (String.Equals(id, "FMGT3", StringComparison.OrdinalIgnoreCase)) id = "FORD_MUSTANG_GT3";
-                if (ValidId(id)) ids.Add(id);
+                try
+                {
+                    foreach (Match match in NameRegex.Matches(File.ReadAllText(settings)))
+                    {
+                        string id = match.Groups[1].Value;
+                        if (String.Equals(id, "FMGT3", StringComparison.OrdinalIgnoreCase)) id = "FORD_MUSTANG_GT3";
+                        if (ValidId(id)) ids.Add(id);
+                    }
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            string cameras = Path.Combine(root, @"UserData\Cameras");
+            if (Directory.Exists(cameras))
+            {
+                try
+                {
+                    foreach (string file in Directory.GetFiles(cameras, "*.CAM"))
+                    {
+                        string id = Path.GetFileNameWithoutExtension(file);
+                        if (ValidId(id)) ids.Add(id);
+                    }
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
             }
             string logs = Path.Combine(root, @"UserData\Log");
             if (Directory.Exists(logs))
@@ -221,7 +256,7 @@ namespace LmuCamStudio
 
         private string DirectoryFor(string game)
         {
-            string normalized = Path.GetFullPath(game).TrimEnd('\\').ToUpperInvariant();
+            string normalized = Path.GetFullPath(Discovery.NormalizeRoot(game)).TrimEnd('\\').ToUpperInvariant();
             byte[] hash = SHA256.Create().ComputeHash(Encoding.UTF8.GetBytes(normalized));
             return Path.Combine(root, String.Concat(hash.Take(12).Select(b => b.ToString("x2"))));
         }
@@ -285,8 +320,8 @@ namespace LmuCamStudio
 
     internal static class Storage
     {
-        public static string SettingsPath(string root) { return Path.Combine(root, @"UserData\player\Settings.JSON"); }
-        public static string CamerasPath(string root) { return Path.Combine(root, @"UserData\Cameras"); }
+        public static string SettingsPath(string root) { return Path.Combine(Discovery.NormalizeRoot(root), @"UserData\player\Settings.JSON"); }
+        public static string CamerasPath(string root) { return Path.Combine(Discovery.NormalizeRoot(root), @"UserData\Cameras"); }
         public static bool CustomEnabled(string root)
         {
             string text = File.ReadAllText(SettingsPath(root));
@@ -297,6 +332,7 @@ namespace LmuCamStudio
 
         public static void SaveVehicle(string root, Vehicle vehicle, bool gameRunning, Backups backups)
         {
+            root = Discovery.NormalizeRoot(root);
             const string settingsRelative = @"UserData\player\Settings.JSON";
             if (!CustomEnabled(root))
             {
@@ -596,17 +632,26 @@ namespace LmuCamStudio
 
         private void Scan()
         {
-            if (!Discovery.ValidRoot(rootText.Text))
+            string root = Discovery.NormalizeRoot(rootText.Text);
+            if (root != rootText.Text) rootText.Text = root;
+            if (!Discovery.ValidRoot(root))
             {
-                MessageBox.Show(this, "目录无效，需要找到 Settings.JSON 和 vehicle_settings.json。", "无法扫描");
+                string settings = Storage.SettingsPath(root);
+                string message = "检查的目录：" + Environment.NewLine + (root.Length == 0 ? "（未填写）" : root) + Environment.NewLine + Environment.NewLine
+                    + "需要这个文件：" + Environment.NewLine + settings + Environment.NewLine + Environment.NewLine
+                    + (root.Length > 0 && Directory.Exists(root) ? "目录存在，但缺少上面的文件；LMU 至少正常启动过一次才会生成 Settings.JSON。" : "这个目录不存在，请点“浏览…”选到包含 UserData 的那一层。");
+                Log("扫描失败：" + (root.Length == 0 ? "未填写目录" : root));
+                MessageBox.Show(this, message, "无法扫描");
                 return;
             }
             try
             {
                 vehicles.Clear();
                 list.Items.Clear();
-                string dir = Storage.CamerasPath(rootText.Text);
-                foreach (string id in Discovery.VehicleIds(rootText.Text))
+                string dir = Storage.CamerasPath(root);
+                if (!File.Exists(Path.Combine(root, @"UserData\player\vehicle_settings.json")))
+                    Log("未找到 vehicle_settings.json，已改用 Cameras 目录和日志识别车型。 ");
+                foreach (string id in Discovery.VehicleIds(root))
                 {
                     string path = Path.Combine(dir, id + ".CAM");
                     Vehicle vehicle = new Vehicle { Id = id, Name = Discovery.Friendly(id), FilePath = path, Profile = CamFile.Load(path, id) };
@@ -617,7 +662,8 @@ namespace LmuCamStudio
                     list.Items.Add(row);
                 }
                 if (list.Items.Count > 0) list.Items[0].Selected = true;
-                Log("识别到 " + vehicles.Count + " 个车辆配置；已读取现有 CAM 参数。 ");
+                if (vehicles.Count == 0) Log("目录有效，但没有识别到车型；进一次赛道、开过一辆车后再扫描。 ");
+                else Log("识别到 " + vehicles.Count + " 个车辆配置；已读取现有 CAM 参数。 ");
                 UpdateGameStatus();
             }
             catch (Exception ex) { Error(ex); }
@@ -818,6 +864,13 @@ namespace LmuCamStudio
                 File.WriteAllText(oldCam, "ORIGINAL USER CAMERA");
                 List<string> ids = Discovery.VehicleIds(game);
                 Assert(ids.Count == 3 && ids.Contains("FORD_MUSTANG_GT3"), "vehicle discovery / Mustang alias");
+                Assert(Discovery.ValidRoot(" \"" + game + "\" \\ "), "root normalization");
+                string vehicleSettings = Path.Combine(player, "vehicle_settings.json");
+                File.Delete(vehicleSettings);
+                Assert(Discovery.ValidRoot(game), "root valid without vehicle_settings.json");
+                List<string> fallback = Discovery.VehicleIds(game);
+                Assert(fallback.Count == 1 && fallback[0] == "FORD_MUSTANG_GT3", "vehicle discovery from Cameras dir");
+                File.WriteAllText(vehicleSettings, "[{\"name\":\"FMGT3\"},{\"name\":\"720SEVO_GT3\"},{\"name\":\"F296GT3\"}]");
                 Backups backups = new Backups(Path.Combine(root, "backups"));
                 Vehicle mustang = new Vehicle { Id = "FORD_MUSTANG_GT3", Profile = CamProfile.Default("FORD_MUSTANG_GT3") };
                 Storage.SaveVehicle(game, mustang, false, backups);
