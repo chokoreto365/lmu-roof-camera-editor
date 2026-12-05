@@ -84,7 +84,8 @@ It has been verified working in online sessions. Different events or servers may
 - **No live in-race editing.** `.CAM` is not reliably hot-reloaded; you must reload the track session.
 - In-game seat forward/up keys only affect the interior COCKPIT view, not TVCOCKPIT / NOSE / ONBOARD.
 - No process memory access, no injection, no anti-cheat bypass.
-- The vehicle list comes from `vehicle_settings.json` plus the game's trace logs; a car you have never driven may not appear until the game records it.
+- The vehicle list is merged from `vehicle_settings.json`, the existing `.CAM` filenames in `UserData\Cameras` and the game's trace logs; a car you have never driven may not appear until the game records it.
+- Scanning only requires `UserData\player\Settings.JSON`. A missing `vehicle_settings.json` is fine — the tool falls back to the `Cameras` folder and the logs.
 - How much bodywork is drawn depends on the slot and the car model — the tool can change the slot and the position, not the model.
 
 ## Build from source
