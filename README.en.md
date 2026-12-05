@@ -85,7 +85,7 @@ It has been verified working in online sessions. Different events or servers may
 - In-game seat forward/up keys only affect the interior COCKPIT view, not TVCOCKPIT / NOSE / ONBOARD.
 - No process memory access, no injection, no anti-cheat bypass.
 - The vehicle list is merged from `vehicle_settings.json`, the existing `.CAM` filenames in `UserData\Cameras` and the game's trace logs; a car you have never driven may not appear until the game records it.
-- Scanning only requires `UserData\player\Settings.JSON`. If `vehicle_settings.json` is missing, scanning automatically fills in the 35 common cars; you can also type any vehicle id in the bottom-left box (same output as auto-detection).
+- Scanning only requires `UserData\player\Settings.JSON`. If `vehicle_settings.json` is missing, scanning fills in the 35 common cars automatically — nothing else to click.
 - How much bodywork is drawn depends on the slot and the car model — the tool can change the slot and the position, not the model.
 
 ## Build from source
